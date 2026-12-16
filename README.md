@@ -23,6 +23,3 @@ How to Run:
 2. In the MATLAB Command Window, run:
    matlab-SoundAnalyserApp
  
-Project Details:
-* **Course:** Signals and Systems (Problem-Based Learning)
-* **Institution:** St Joseph Engineering College (SJEC), Mangaluru
