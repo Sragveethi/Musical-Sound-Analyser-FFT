@@ -2,7 +2,8 @@ Musical-Sound-Analyser-FFT
 
 Interactive MATLAB App Designer workstation for musical timbre &amp; harmonic spectrum analysis using Fast Fourier Transform (FFT), spectrograms, and Web Audio file upload.
 
-[![Open in MATLAB Online](https://mathworks.com)](https://mathworks.com)
+[![Open in MATLAB Online](https://www.mathworks.com/images/responsive/global/open-in-matlab-online.svg)](https://matlab.mathworks.com/open/github/v1?repo=Sragveethi/Musical-Sound-Analyser-FFT&file=SoundAnalyserApp.m)
+
 
 Key Features:
 Direct Local Audio Upload (MATLAB Online & Desktop):Built-in HTML5 Web Audio bridge lets you pick files directly from your computer's Downloads folder.
