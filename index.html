@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Musical Sound Analyser Using FFT | SJEC Group 8</title>
+  <script src="https://jsdelivr.net"></script>
+  <style>
+    body { font-family: 'Segoe UI', Arial, sans-serif; background: #f4f6f9; margin: 0; padding: 16px; color: #1a2433; }
+    .container { max-width: 1200px; margin: auto; background: #fff; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); padding: 20px; }
+    h1 { margin: 0 0 4px; font-size: 20px; color: #0f2542; }
+    .subtitle { font-size: 13px; color: #5a6a7e; margin-bottom: 16px; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; background: #f8fafc; padding: 12px; border-radius: 8px; border: 1px solid #e2e8f0; margin-bottom: 12px; }
+    .card { padding: 10px; border-radius: 6px; background: #fff; border: 1px solid #dce3ec; }
+    .inst1 { border-left: 4px solid #1a66ff; }
+    .inst2 { border-left: 4px solid #e67300; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+    button, select, input[type="text"] { padding: 6px 10px; border-radius: 5px; border: 1px solid #cbd5e1; font-size: 13px; }
+    button { background: #0f2542; color: #fff; cursor: pointer; border: none; }
+    button:hover { background: #1e3f6e; }
+    .banner { background: #eef4ff; border: 1px solid #c7d9ff; padding: 10px 14px; border-radius: 6px; font-weight: 600; margin-bottom: 14px; font-size: 14px; }
+    .tabs { display: flex; gap: 6px; border-bottom: 2px solid #e2e8f0; margin-bottom: 14px; }
+    .tab-btn { background: #e2e8f0; color: #1a2433; font-weight: 600; border-radius: 6px 6px 0 0; }
+    .tab-btn.active { background: #0f2542; color: #fff; }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+    .grid-2x2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .chart-box { background: #fff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px; height: 260px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { border: 1px solid #dce3ec; padding: 10px 12px; text-align: left; }
+    th { background: #0f2542; color: #fff; }
+    tr:nth-child(even) { background: #f8fafc; }
+    @media (max-width: 768px) { .grid-2x2 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>Musical Sound Analyser Using FFT</h1>
+  <div class="subtitle">Signals &amp; Systems PBL | St Joseph Engineering College (SJEC), Mangaluru — Group 8</div>
+
+  <div class="controls">
+    <div class="card">
+      <strong>Mode &amp; View Settings</strong>
+      <div class="row">
+        <select id="modeSelect" onchange="runAnalysis()">
+          <option value="sim">Simulated Baseline (Sustained vs. Decaying)</option>
+          <option value="custom">Custom Uploaded / Recorded Audio</option>
+        </select>
+        <label>Sim f0: <span id="f0Val">440</span> Hz</label>
+        <input type="range" id="f0Slider" min="220" max="880" value="440" oninput="document.getElementById('f0Val').innerText=this.value; runAnalysis();" />
+        <select id="zoomSelect" onchange="runAnalysis()">
+          <option value="full">Full Envelope (2.5 s)</option>
+          <option value="zoom">Zoom 25 ms (Wave Shape)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="card inst1">
+      <strong style="color:#1a66ff;">Instrument 1</strong>
+      <div class="row">
+        <input type="text" id="name1" value="Sustained Tone (Sim)" onchange="runAnalysis()" />
+        <input type="file" id="file1" accept="audio/*" onchange="loadAudioFile(event, 1)" />
+        <button onclick="recordMic(1)">Mic 1 (2.5s)</button>
+        <button onclick="playSignal(1)">Play 1</button>
+      </div>
+    </div>
+
+    <div class="card inst2">
+      <strong style="color:#e67300;">Instrument 2</strong>
+      <div class="row">
+        <input type="text" id="name2" value="Decaying Tone (Sim)" onchange="runAnalysis()" />
+        <input type="file" id="file2" accept="audio/*" onchange="loadAudioFile(event, 2)" />
+        <button onclick="recordMic(2)">Mic 2 (2.5s)</button>
+        <button onclick="playSignal(2)">Play 2</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="banner" id="summaryBanner">Detected Pitch — Loading...</div>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab(0, this)">1. Time &amp; FFT Spectrum</button>
+    <button class="tab-btn" onclick="switchTab(1, this)">2. Grouped Harmonic Bars (f0–5f0)</button>
+    <button class="tab-btn" onclick="switchTab(2, this)">3. Acoustic Timbre Metrics Table</button>
+  </div>
+
+  <div class="tab-pane active" id="tab0">
+    <div class="grid-2x2">
+      <div class="chart-box"><canvas id="cTime1"></canvas></div>
+      <div class="chart-box"><canvas id="cTime2"></canvas></div>
+      <div class="chart-box"><canvas id="cFFT1"></canvas></div>
+      <div class="chart-box"><canvas id="cFFT2"></canvas></div>
+    </div>
+  </div>
+
+  <div class="tab-pane" id="tab1">
+    <div class="chart-box" style="height:440px;"><canvas id="cBar"></canvas></div>
+  </div>
+
+  <div class="tab-pane" id="tab2">
+    <table>
+      <thead>
+        <tr><th>Acoustic Feature / Timbre Parameter</th><th id="th1">Inst 1</th><th id="th2">Inst 2</th></tr>
+      </thead>
+      <tbody id="metricsBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+let sig1 = null, fs1 = 44100, sig2 = null, fs2 = 44100;
+let charts = {};
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+function switchTab(idx, btn) {
+  document.querySelectorAll('.tab-pane').forEach((p, i) => p.classList.toggle('active', i === idx));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+async function loadAudioFile(e, idx) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const buf = await audioCtx.decodeAudioData(await file.arrayBuffer());
+  const ch = buf.getChannelData(0);
+  const maxLen = Math.min(ch.length, Math.round(2.5 * buf.sampleRate));
+  const raw = Array.from(ch.slice(0, maxLen));
+  const peak = Math.max(...raw.map(Math.abs)) || 1;
+  const norm = raw.map(v => v / peak);
+  const cleanName = file.name.replace(/\.[^/.]+$/, "");
+  if (idx === 1) { sig1 = norm; fs1 = buf.sampleRate; document.getElementById('name1').value = cleanName; }
+  else { sig2 = norm; fs2 = buf.sampleRate; document.getElementById('name2').value = cleanName; }
+  document.getElementById('modeSelect').value = 'custom';
+  runAnalysis();
+}
+
+async function recordMic(idx) {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const rec = new MediaRecorder(stream);
+    const chunks = [];
+    rec.ondataavailable = e => chunks.push(e.data);
+    rec.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      const blob = new Blob(chunks);
+      const buf = await audioCtx.decodeAudioData(await blob.arrayBuffer());
+      const ch = buf.getChannelData(0);
+      const maxLen = Math.min(ch.length, Math.round(2.5 * buf.sampleRate));
+      const raw = Array.from(ch.slice(0, maxLen));
+      const peak = Math.max(...raw.map(Math.abs)) || 1;
+      const norm = raw.map(v => v / peak);
+      if (idx === 1) { sig1 = norm; fs1 = buf.sampleRate; document.getElementById('name1').value = 'Mic Recording 1'; }
+      else { sig2 = norm; fs2 = buf.sampleRate; document.getElementById('name2').value = 'Mic Recording 2'; }
+      document.getElementById('modeSelect').value = 'custom';
+      runAnalysis();
+    };
+    rec.start();
+    alert(`Recording Instrument ${idx} for 2.5 seconds... Click OK and play note!`);
+    setTimeout(() => rec.stop(), 2500);
+  } catch (err) { alert('Mic error: ' + err.message); }
+}
+
+function playSignal(idx) {
+  const s = idx === 1 ? sig1 : sig2;
+  const fs = idx === 1 ? fs1 : fs2;
+  if (!s) return;
+  const buf = audioCtx.createBuffer(1, s.length, fs);
+  buf.getChannelData(0).set(s);
+  const src = audioCtx.createBufferSource();
+  src.buffer = buf;
+  src.connect(audioCtx.destination);
+  src.start();
+}
+
+function fftRadix2(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = -2 * Math.PI / len;
+    const wlenRe = Math.cos(ang), wlenIm = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let wRe = 1, wIm = 0;
+      for (let j = 0; j < len / 2; j++) {
+        const uRe = re[i + j], uIm = im[i + j];
+        const vRe = re[i + j + len / 2] * wRe - im[i + j + len / 2] * wIm;
+        const vIm = re[i + j + len / 2] * wIm + im[i + j + len / 2] * wRe;
+        re[i + j] = uRe + vRe; im[i + j] = uIm + vIm;
+        re[i + j + len / 2] = uRe - vRe; im[i + j + len / 2] = uIm - vIm;
+        const nextRe = wRe * wlenRe - wIm * wlenIm;
+        wIm = wRe * wlenIm + wIm * wlenRe; wRe = nextRe;
+      }
+    }
+  }
+}
+
+function freqToNote(f0) {
+  if (f0 <= 20) return 'N/A';
+  const notes = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const midi = Math.round(69 + 12 * Math.log2(f0 / 440));
+  return notes[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1);
+}
+
+function analyze(sig, fs) {
+  const N = 16384;
+  const re = new Float64Array(N), im = new Float64Array(N);
+  const L = Math.min(sig.length, N);
+  for (let i = 0; i < L; i++) {
+    const win = 0.54 - 0.46 * Math.cos(2 * Math.PI * i / (L - 1));
+    re[i] = sig[i] * win;
+  }
+  fftRadix2(re, im);
+  const half = N / 2;
+  const freqs = [], mags = [];
+  let maxMag = 0, f0 = 440, numSum = 0, denSum = 0;
+  for (let k = 0; k <= half; k++) {
+    const f = k * fs / N;
+    const m = (2 / L) * Math.hypot(re[k], im[k]);
+    freqs.push(f); mags.push(m);
+if (f >= 60 && f <= 2000 && m > maxMag) { maxMag = m; f0 = f; }
+if (f <= 5000) { numSum += f * m; denSum += m; }
+}
+const centroid = denSum > 0 ? numSum / denSum : 0;
+const harms = new Array(5).fill(0);
+const tol = Math.max(15, 0.04 * f0);
+for (let h = 1; h <= 5; h++) {
+const target = h * f0;
+for (let k = 0; k < freqs.length; k++) {
+if (Math.abs(freqs[k] - target) <= tol && mags[k] > harms[h - 1]) harms[h - 1] = mags[k];
+}
+}
+const h0 = harms[0] || 1;
+const normHarms = harms.map(v => v / h0);
+const odd = normHarms[0] + normHarms[2] + normHarms[4];
+const even = normHarms[1] + normHarms[3];
+const ratio = odd / Math.max(0.001, even);
+const peak = Math.max(...sig.map(Math.abs));
+const active = sig.filter(v => Math.abs(v) > 0.15 * peak).length;
+return { freqs, mags, f0, normHarms, centroid, ratio, sustain: active / fs };
+}
+function drawLine(canvasId, labels, data, color, title) {
+if (charts[canvasId]) charts[canvasId].destroy();
+charts[canvasId] = new Chart(document.getElementById(canvasId), {
+type: 'line',
+data: { labels, datasets: [{ label: title, data, borderColor: color, borderWidth: 1.5, pointRadius: 0 }] },
+options: { responsive: true, maintainAspectRatio: false, animation: false, scales: { x: { ticks: { maxTicksLimit: 8 } } } }
+});
+}
+function runAnalysis() {
+if (document.getElementById('modeSelect').value === 'sim') {
+fs1 = fs2 = 44100;
+const f0 = parseFloat(document.getElementById('f0Slider').value);
+const len = Math.floor(2.5 * fs1);
+sig1 = new Array(len); sig2 = new Array(len);
+for (let i = 0; i < len; i++) {
+const t = i / fs1;
+sig1[i] = 0.84 * Math.sin(2 * Math.PI * f0 * t) + 0.06 * Math.sin(2 * Math.PI * 2 * f0 * t);
+const env = Math.exp(-2.2 * t);
+sig2[i] = env * (0.90 * Math.sin(2 * Math.PI * f0 * t) + 0.75 * Math.sin(2 * Math.PI * 2 * f0 * t) +
+0.60 * Math.sin(2 * Math.PI * 3 * f0 * t) + 0.45 * Math.sin(2 * Math.PI * 4 * f0 * t) +
+0.30 * Math.sin(2 * Math.PI * 5 * f0 * t));
+}
+}
+const n1 = document.getElementById('name1').value || 'Inst 1';
+const n2 = document.getElementById('name2').value || 'Inst 2';
+const zoom = document.getElementById('zoomSelect').value === 'zoom';
+const r1 = analyze(sig1, fs1), r2 = analyze(sig2, fs2);
+function prepWave(sig, fs) {
+const start = zoom ? Math.floor(0.10 * fs) : 0;
+const end = zoom ? Math.min(sig.length, Math.floor(0.125 * fs)) : sig.length;
+const step = Math.max(1, Math.floor((end - start) / 600));
+const tL = [], yD = [];
+for (let i = start; i < end; i += step) { tL.push((i / fs).toFixed(3) + 's'); yD.push(sig[i]); }
+return { tL, yD };
+}
+const w1 = prepWave(sig1, fs1), w2 = prepWave(sig2, fs2);
+drawLine('cTime1', w1.tL, w1.yD, '#1a66ff', ${n1} | Time Domain);
+drawLine('cTime2', w2.tL, w2.yD, '#e67300', ${n2} | Time Domain);
+function prepFFT(res) {
+const fL = [], mD = [];
+for (let i = 0; i < res.freqs.length; i++) {
+if (res.freqs[i] <= 3000) { fL.push(Math.round(res.freqs[i]) + 'Hz'); mD.push(res.mags[i]); }
+}
+return { fL, mD };
+}
+const f1 = prepFFT(r1), f2 = prepFFT(r2);
+drawLine('cFFT1', f1.fL, f1.mD, '#1a66ff', ${n1} | FFT (${r1.f0.toFixed(1)} Hz, ${freqToNote(r1.f0)}));
+drawLine('cFFT2', f2.fL, f2.mD, '#e67300', ${n2} | FFT (${r2.f0.toFixed(1)} Hz, ${freqToNote(r2.f0)}));
+if (charts['cBar']) charts['cBar'].destroy();
+charts['cBar'] = new Chart(document.getElementById('cBar'), {
+type: 'bar',
+data: {
+labels: ['f0 (Fundamental)', '2f0 (2nd)', '3f0 (3rd)', '4f0 (4th)', '5f0 (5th)'],
+datasets: [
+{ label: n1, data: r1.normHarms.map(v => +v.toFixed(2)), backgroundColor: '#1a66ff' },
+{ label: n2, data: r2.normHarms.map(v => +v.toFixed(2)), backgroundColor: '#e67300' }
+]
+},
+options: { responsive: true, maintainAspectRatio: false, scales: { y: { min: 0, max: 1.15 } } }
+});
+document.getElementById('th1').innerText = n1;
+document.getElementById('th2').innerText = n2;
+const rows = [
+['Detected Fundamental Pitch f0 (Hz)', ${r1.f0.toFixed(2)} Hz, ${r2.f0.toFixed(2)} Hz],
+['Nearest Musical Note', freqToNote(r1.f0), freqToNote(r2.f0)],
+['Spectral Centroid / Brightness (Hz)', ${r1.centroid.toFixed(1)} Hz, ${r2.centroid.toFixed(1)} Hz],
+['2nd Harmonic Strength (2f0 / f0)', r1.normHarms[1].toFixed(2), r2.normHarms[1].toFixed(2)],
+['3rd Harmonic Strength (3f0 / f0)', r1.normHarms[2].toFixed(2), r2.normHarms[2].toFixed(2)],
+['4th Harmonic Strength (4f0 / f0)', r1.normHarms[3].toFixed(2), r2.normHarms[3].toFixed(2)],
+['5th Harmonic Strength (5f0 / f0)', r1.normHarms[4].toFixed(2), r2.normHarms[4].toFixed(2)],
+['Odd-to-Even Harmonic Ratio', r1.ratio.toFixed(2), r2.ratio.toFixed(2)],
+['Effective Sustain Duration (s)', ${r1.sustain.toFixed(2)} s, ${r2.sustain.toFixed(2)} s],
+['Sampling Rate Fs (Hz)', ${fs1} Hz, ${fs2} Hz]
+];
+document.getElementById('metricsBody').innerHTML = rows.map(r => <tr><td><strong>${r[0]}</strong></td><td>${r[1]}</td><td>${r[2]}</td></tr>).join('');
+document.getElementById('summaryBanner').innerText = Detected Pitch — ${n1}: ${r1.f0.toFixed(1)} Hz (${freqToNote(r1.f0)})   |   ${n2}: ${r2.f0.toFixed(1)} Hz (${freqToNote(r2.f0)});
+}
+runAnalysis();
